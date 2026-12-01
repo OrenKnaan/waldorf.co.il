@@ -380,20 +380,38 @@
   }
 
   /* ---------- מדיה: סרטונים ופודקאסט ---------- */
+  // YouTube hands out a video in many shapes, and people paste whichever they
+  // copied: the watch page (youtube.com/watch?v=<id>&t=12s, often with more
+  // parameters), the share link (youtu.be/<id>?si=...), /shorts/, /embed/,
+  // /live/, or the bare id. Each reduces to the same 11-character id, which is
+  // all the embed and the thumbnail take. The id alone was once copied out of a
+  // watch address with its "&t=1s" still attached, and that video would not
+  // play; so anything that does not reduce to an id returns '', the way
+  // spotifyEpisodeId does, and the card shows no player.
+  function youtubeVideoId(raw) {
+    var v = String(raw || '').trim();
+    if (!v) return '';
+    var m = v.match(/(?:[?&]v=|youtu\.be\/|\/(?:shorts|embed|live|v)\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/);
+    if (m) return m[1];
+    m = v.match(/^([A-Za-z0-9_-]{11})(?:[?&#].*)?$/);
+    return m ? m[1] : '';
+  }
+
   function renderVideos(mount) {
     var vids = WStore.get('videos');
     mount.textContent = '';
     if (!vids.length) { mount.appendChild(emptyBox('אין סרטונים כרגע.')); return; }
     var grid = el('div', { class: 'dyn-grid' });
     vids.forEach(function (v) {
+      var yid = youtubeVideoId(v.youtubeId);
       var thumb = el('button', { class: 'thumb', type: 'button', 'aria-label': 'ניגון: ' + v.title }, [
-        v.youtubeId ? el('img', { src: 'https://img.youtube.com/vi/' + encodeURIComponent(v.youtubeId) + '/hqdefault.jpg', alt: '', loading: 'lazy' }) : null,
+        yid ? el('img', { src: 'https://img.youtube.com/vi/' + encodeURIComponent(yid) + '/hqdefault.jpg', alt: '', loading: 'lazy' }) : null,
         el('span', { class: 'play' })
       ]);
       thumb.addEventListener('click', function () {
-        if (!v.youtubeId) return;
+        if (!yid) return;
         var f = el('iframe', {
-          src: 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(v.youtubeId) + '?autoplay=1',
+          src: 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(yid) + '?autoplay=1',
           title: v.title, allow: 'autoplay; encrypted-media; picture-in-picture', allowfullscreen: ''
         });
         thumb.textContent = '';
@@ -599,6 +617,7 @@
     applyAbout: deferred(applyAbout),
     renderHighlights: deferred(renderHighlights),
     spotifyEpisodeId: spotifyEpisodeId,
+    youtubeVideoId: youtubeVideoId,
     upcomingEvents: upcomingEvents,
     approvedNews: approvedNews,
     eventCard: eventCard,
