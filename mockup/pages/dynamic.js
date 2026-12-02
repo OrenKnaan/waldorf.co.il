@@ -103,7 +103,25 @@
     '.dyn-video .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}',
     '.dyn-video .thumb .play{position:relative;width:46px;height:46px;border-radius:50%;background:rgba(61,43,31,.82);display:flex;align-items:center;justify-content:center}',
     '.dyn-video .thumb .play::before{content:"";border-style:solid;border-width:9px 14px 9px 0;border-color:transparent #fff transparent transparent;margin-inline-end:-3px}',
-    '.dyn-video .thumb iframe{position:absolute;inset:0;width:100%;height:100%;border:0}',
+    // The player (playVideo): a lightbox over most of the screen on a desktop,
+    // the whole screen on a phone or tablet. 16:9 at the largest size that fits.
+    '.dyn-player{padding:0;border:0;background:transparent;max-width:none;max-height:none;overflow:visible}',
+    '.dyn-player::backdrop{background:rgba(20,12,6,.86)}',
+    '.dyn-player .stage{position:relative}',
+    '.dyn-player .frame{position:relative;width:min(92vw,calc(86vh * 16 / 9));aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.5)}',
+    '.dyn-player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}',
+    '.dyn-player .close{position:absolute;inset-block-start:-50px;inset-inline-end:0;width:42px;height:42px;border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:rgba(0,0,0,.4);color:#fff;font:inherit;font-size:1.6rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}',
+    '.dyn-player .close:hover,.dyn-player .close:focus-visible{background:rgba(255,255,255,.2)}',
+    '.dyn-player .close:focus-visible{outline:2.5px solid #fff;outline-offset:2px}',
+    // A phone or tablet: the whole screen, black, the video centred, the close
+    // button in the corner over it; the stage itself is what goes full screen.
+    // An iPhone stays at the filled dialog: only a <video> may enter true full
+    // screen there, which the player's own button still offers.
+    '.dyn-player.full{width:100vw;height:100vh;height:100dvh;margin:0;background:#000}',
+    '.dyn-player.full[open]{display:flex}',
+    '.dyn-player.full .stage,.dyn-player .stage:fullscreen{flex:1;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000}',
+    '.dyn-player.full .frame,.dyn-player .stage:fullscreen .frame{width:min(100vw,calc(100dvh * 16 / 9));border-radius:0;box-shadow:none}',
+    '.dyn-player.full .close,.dyn-player .stage:fullscreen .close{position:fixed;inset-block-start:max(12px,env(safe-area-inset-top));inset-inline-end:max(12px,env(safe-area-inset-right));z-index:1}',
     '.dyn-video .info{padding:11px 14px 13px}',
     '.dyn-video .info h3{margin:0 0 3px;font-family:var(--font-head);font-size:.98rem;color:var(--brown-dark)}',
     '.dyn-video .info p{margin:0;font-size:.82rem;color:var(--text-muted)}',
@@ -397,6 +415,57 @@
     return m ? m[1] : '';
   }
 
+  /* The video plays over the page, not in its card: in a lightbox over most of
+     the screen on a desktop, and on a phone or tablet (a touch screen with no
+     hover) in full screen, asked for in the same click, since a browser grants
+     full screen only to a click it is still handling. A <dialog> may not itself
+     go full screen, so the stage inside it does. Where nothing but a <video> can
+     (iPhone), the dialog fills the screen instead. The dialog is modal: the page
+     behind is inert, Escape closes it, focus starts on the close button and goes
+     back to the card's button. Closing removes the player, which stops it. */
+  var player = null, opener = null;
+  function playVideo(yid, title, from) {
+    // Kept to give focus back to: a tap, unlike a click, leaves nothing focused
+    // for the dialog to return to.
+    opener = from;
+    var touch = window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches;
+    if (!player) {
+      // autofocus: without it the dialog focuses the first thing it can, the player.
+      var shut = el('button', { class: 'close', type: 'button', 'aria-label': 'סגירת הסרטון', text: '×', autofocus: '' });
+      player = el('dialog', { class: 'dyn-player' }, [el('div', { class: 'stage' }, [el('div', { class: 'frame' }), shut])]);
+      shut.addEventListener('click', function () { player.close(); });
+      // A click on the dark area around the video, which is the dialog itself.
+      player.addEventListener('click', function (e) { if (e.target === player || e.target.classList.contains('stage')) player.close(); });
+      player.addEventListener('close', function () {
+        player.querySelector('.frame').textContent = '';
+        // After full screen has ended: focus given while it lasts is dropped on leaving it.
+        var back = function () { if (opener && opener.isConnected) opener.focus(); };
+        if (document.fullscreenElement && player.contains(document.fullscreenElement)) document.exitFullscreen().then(back, back);
+        else back();
+      });
+      // Leaving full screen (the system's back gesture, the player's own button)
+      // also ends the video, rather than leaving a lightbox behind it.
+      document.addEventListener('fullscreenchange', function () {
+        if (!document.fullscreenElement && player.open && player.classList.contains('full')) player.close();
+      });
+      document.body.appendChild(player);
+    }
+    player.classList.toggle('full', touch);
+    player.setAttribute('aria-label', title);
+    player.querySelector('.frame').appendChild(el('iframe', {
+      src: 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(yid) + '?autoplay=1&rel=0',
+      title: title, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen'
+    }));
+    player.showModal();
+    var stage = player.querySelector('.stage');
+    if (touch && stage.requestFullscreen) {
+      stage.requestFullscreen().then(function () {
+        // Sideways, where the phone allows it (Android); ignored elsewhere.
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {});
+      }, function () {});
+    }
+  }
+
   function renderVideos(mount) {
     var vids = WStore.get('videos');
     mount.textContent = '';
@@ -408,15 +477,7 @@
         yid ? el('img', { src: 'https://img.youtube.com/vi/' + encodeURIComponent(yid) + '/hqdefault.jpg', alt: '', loading: 'lazy' }) : null,
         el('span', { class: 'play' })
       ]);
-      thumb.addEventListener('click', function () {
-        if (!yid) return;
-        var f = el('iframe', {
-          src: 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(yid) + '?autoplay=1',
-          title: v.title, allow: 'autoplay; encrypted-media; picture-in-picture', allowfullscreen: ''
-        });
-        thumb.textContent = '';
-        thumb.appendChild(f);
-      });
+      thumb.addEventListener('click', function () { if (yid) playVideo(yid, v.title, thumb); });
       grid.appendChild(el('div', { class: 'dyn-video' }, [
         thumb,
         el('div', { class: 'info' }, [
