@@ -338,6 +338,50 @@
     document.addEventListener('visibilitychange', recheck);
   }
 
+  /* ---------- מוסדות חינוך: רשימת הגנים ורשימת בתי הספר ---------- */
+  /* The rows of a list page's table come from the institutions collection, which
+     the admin edits. The page carries the same rows in its HTML, for a visitor
+     whose script does not run; once the store is in, they are replaced.
+       cfg.stages  which stages the page lists, e.g. ['gan']
+       cfg.cols    the field shown in each column, in the order of the page's <th>s
+     Each row keeps the id the page gave it (inst-<id>), which other pages link
+     to, and carries data-region and data-stage for the page's own filter, which
+     listens for 'dyn:rows' to read the rows again. */
+  function renderInstitutions(tbody, cfg) {
+    var labels = [].map.call(tbody.closest('table').querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+    var items = WStore.get('institutions').filter(function (it) { return cfg.stages.indexOf(it.stage) !== -1; });
+    if (!items.length) return;   // nothing came back: keep what the page has
+    items.sort(function (a, b) {
+      return (a.town || '\uffff').localeCompare(b.town || '\uffff', 'he') || (a.name || '').localeCompare(b.name || '', 'he');
+    });
+    tbody.textContent = '';
+    items.forEach(function (it) {
+      var tr = el('tr', { id: 'inst-' + it.id, 'data-region': it.region || '', 'data-stage': it.stage });
+      cfg.cols.forEach(function (f, i) {
+        var td = el('td', { 'data-label': labels[i] || '' });
+        if (f === 'contact') {
+          if (it.contact) td.appendChild(document.createTextNode(it.contact));
+          if (it.url) {
+            if (it.contact) td.appendChild(document.createTextNode(' · '));
+            var a = el('a', { href: it.url, target: '_blank', rel: 'noopener', text: it.url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] });
+            a.appendChild(el('span', { class: 'sr-only', text: ' (נפתח בחלון חדש)' }));
+            td.appendChild(a);
+          }
+        } else {
+          // An empty address or age range reads as a dash, the way the page wrote it.
+          td.textContent = it[f] || (f === 'address' || f === 'ages' ? '\u2014' : '');
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    tbody.dispatchEvent(new CustomEvent('dyn:rows'));
+    // A link to one row (associations.html) scrolled to it in the page's own
+    // rows; the order here may differ, so it is found again.
+    var target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (target && tbody.contains(target)) target.scrollIntoView({ block: 'center' });
+  }
+
   /* ---------- ספרייה, חומרי הוראה, טפסים ---------- */
   function libItem(node) {
     var a = node.url ? el('a', { class: 'dyn-lib-item', href: node.url, target: '_blank', rel: 'noopener' }) : el('div', { class: 'dyn-lib-item' });
@@ -669,6 +713,12 @@
     renderEvents: deferred(renderEvents),
     renderNews: deferred(renderNews),
     boardWidget: deferred(boardWidget),
+    // Not deferred(): on a failed load that empties the mount for a message, and
+    // here the mount is a table whose own rows are the better fallback.
+    renderInstitutions: function (tbody, cfg) {
+      return WStore.ready.then(function () { renderInstitutions(tbody, cfg); })
+        .catch(function (err) { if (window.console) console.error('institutions: kept the page\'s own rows', err); });
+    },
     renderSearchableList: deferred(renderSearchableList),
     renderGroupedTeaching: deferred(renderGroupedTeaching),
     renderEbooks: deferred(renderEbooks),

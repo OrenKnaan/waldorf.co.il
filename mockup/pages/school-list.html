@@ -790,6 +790,14 @@
 </main>
 <footer class="site-footer">גירסה פנימית — הפורום הארצי לחינוך ולדורף<span class="footer-sep" aria-hidden="true"> · </span><a class="footer-a11y" href="./accessibility-statement.html">הצהרת נגישות</a><span class="footer-sep" aria-hidden="true"> · </span><a class="footer-privacy" href="./privacy.html">מדיניות פרטיות</a></footer>
 <script src="./tabs.js" defer></script>
+<script src="./store.js"></script>
+<script src="./dynamic.js"></script>
+<script>
+WDyn.injectCSS();
+// The rows below are a copy for a visitor without script; the list is the
+// institutions collection, which the admin edits (מוסדות חינוך).
+WDyn.renderInstitutions(document.querySelector('.table-wrap tbody'), { stages: ['elementary', 'high'], cols: ['name', 'town', 'contact'] });
+</script>
 <script>
 (function(){
   var input=document.getElementById('schSearch');
@@ -797,13 +805,20 @@
   var countEl=document.getElementById('schCount');
   var tbody=document.querySelector('.table-wrap tbody');
   if(!input||!tbody) return;
-  var rows=[].slice.call(tbody.querySelectorAll('tr')).map(function(tr){
-    var tds=tr.querySelectorAll('td');
-    var name=tds[0]?tds[0].textContent:'';
-    return {tr:tr,
-      hay:[name,tds[1]?tds[1].textContent:''].join(' ').toLowerCase(),
-      stage:name.indexOf('תיכון')!==-1?'תיכון':'יסודי'};
-  });
+  var rows=[];
+  // A row drawn from the institutions collection says its stage (data-stage);
+  // the page's own rows are told apart by the name, as before.
+  function collect(){
+    rows=[].slice.call(tbody.querySelectorAll('tr[id^="inst-"]')).map(function(tr){
+      var tds=tr.querySelectorAll('td');
+      var name=tds[0]?tds[0].textContent:'';
+      var st=tr.getAttribute('data-stage');
+      return {tr:tr,
+        hay:[name,tds[1]?tds[1].textContent:''].join(' ').toLowerCase(),
+        stage:st?(st==='high'?'תיכון':'יסודי'):(name.indexOf('תיכון')!==-1?'תיכון':'יסודי')};
+    });
+  }
+  collect();
   var empty=document.createElement('tr');
   empty.id='schEmpty';
   var etd=document.createElement('td');
@@ -824,6 +839,8 @@
     countEl.textContent=shown===rows.length?('מוצגים כל '+rows.length+' בתי הספר'):('מוצגים '+shown+' מתוך '+rows.length+' בתי ספר');
   }
   input.addEventListener('input',function(){q=input.value.trim().toLowerCase();draw();});
+  // The list arrives from the content store after this runs (WDyn.renderInstitutions).
+  tbody.addEventListener('dyn:rows',function(){collect();tbody.appendChild(empty);draw();});
   chips.forEach(function(c){
     c.addEventListener('click',function(){
       chips.forEach(function(x){x.classList.remove('active');});

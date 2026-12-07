@@ -432,7 +432,9 @@ const COLLECTIONS = {
   mapPoints:{ table: 'map_points', order: 'position ASC',      statuses: ['published', 'frozen', 'deleted'], publicStatus: ['published'],
               fields: { name: 'name', town: 'town', count: 'count', lat: 'lat', lng: 'lng', url: 'url', status: 'status', demo: 'demo' } },
   institutions: { table: 'institutions', order: 'position ASC, name ASC', statuses: ['pending', 'active', 'inactive', 'frozen', 'deleted'], publicStatus: ['active'],
-              fields: { name: 'name', town: 'town', stage: 'stage', status: 'status', url: 'url', contact: 'contact', description: 'description', demo: 'demo' } },
+              // address, ages, region: migration 0019, which also filled the table from the site's two lists.
+              fields: { name: 'name', town: 'town', stage: 'stage', status: 'status', url: 'url', contact: 'contact', description: 'description',
+                        address: 'address', ages: 'ages', region: 'region', demo: 'demo' } },
   videos:   { table: 'videos',     order: 'position ASC',      statuses: ['published', 'frozen', 'deleted'], publicStatus: ['published'],
               fields: { title: 'title', youtubeId: 'youtube_id', description: 'description', status: 'status', demo: 'demo' } },
   podcast:  { table: 'podcast',    order: 'num DESC',          statuses: ['published', 'frozen', 'deleted'], publicStatus: ['published'],

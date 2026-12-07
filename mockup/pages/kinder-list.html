@@ -847,10 +847,14 @@
 <script>
 WDyn.injectCSS();
 WDyn.renderMap(document.getElementById('dyn-map'));
+// The rows below are a copy for a visitor without script; the list is the
+// institutions collection, which the admin edits (מוסדות חינוך).
+WDyn.renderInstitutions(document.querySelector('.table-wrap tbody'), { stages: ['gan'], cols: ['name', 'town', 'address', 'ages', 'contact'] });
 </script>
 <script>
 (function(){
-  /* שיוך יישוב לאזור — לאישור מול הפורום בהטמעה הסופית (בייצור: שדה region בטבלת institutions) */
+  /* Town to region, for the page's own rows only: a row drawn from the
+     institutions collection carries the region set in the admin (data-region). */
   var REGIONS={
     'צפון':['בית הלל','בית קשת','בסמת טבעון','חילף','הרדוף','חיפה','יבניאל','משגב','ציפורי','קריית טבעון','קריית שמונה','שבי ציון','זכרון יעקב','בנימינה','גבעת עדה','כרכור','פרדס חנה'],
     'ירושלים':['ירושלים','תעוז','הרי יהודה','צלפון','טל שחר'],
@@ -870,12 +874,16 @@ WDyn.renderMap(document.getElementById('dyn-map'));
   var countEl=document.getElementById('kgCount');
   var tbody=document.querySelector('.table-wrap tbody');
   if(!input||!tbody) return;
-  var rows=[].slice.call(tbody.querySelectorAll('tr')).map(function(tr){
-    var tds=tr.querySelectorAll('td');
-    return {tr:tr,
-      hay:[tds[0],tds[1],tds[2]].map(function(td){return td?td.textContent:'';}).join(' ').toLowerCase(),
-      region:regionOf(tds[1]?tds[1].textContent:'')};
-  });
+  var rows=[];
+  function collect(){
+    rows=[].slice.call(tbody.querySelectorAll('tr[id^="inst-"]')).map(function(tr){
+      var tds=tr.querySelectorAll('td');
+      return {tr:tr,
+        hay:[tds[0],tds[1],tds[2]].map(function(td){return td?td.textContent:'';}).join(' ').toLowerCase(),
+        region:tr.getAttribute('data-region')||regionOf(tds[1]?tds[1].textContent:'')};
+    });
+  }
+  collect();
   var empty=document.createElement('tr');
   empty.id='kgEmpty';
   var etd=document.createElement('td');
@@ -896,6 +904,8 @@ WDyn.renderMap(document.getElementById('dyn-map'));
     countEl.textContent=shown===rows.length?('מוצגים כל '+rows.length+' הגנים'):('מוצגים '+shown+' מתוך '+rows.length+' גנים');
   }
   input.addEventListener('input',function(){q=input.value.trim().toLowerCase();draw();});
+  // The list arrives from the content store after this runs (WDyn.renderInstitutions).
+  tbody.addEventListener('dyn:rows',function(){collect();tbody.appendChild(empty);draw();});
   chips.forEach(function(c){
     c.addEventListener('click',function(){
       chips.forEach(function(x){x.classList.remove('active');});
