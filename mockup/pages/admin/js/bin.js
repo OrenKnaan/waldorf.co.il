@@ -18,7 +18,7 @@
   // The status a row has while visitors see it: the one freezing leaves and
   // unfreezing returns to, and the one a binned item is restored to. A rejected
   // submission goes back to the approval queue instead, since nobody approved it.
-  A.LIVE = { events: 'published', news: 'approved', board: 'approved', jobs: 'approved', institutions: 'active' };
+  A.LIVE = { events: 'published', news: 'approved', board: 'approved', jobs: 'approved', institutions: 'active', newsletters: 'published' };
   A.MODERATED = { news: true, board: true, jobs: true };
   // On a board every status change is a moderation decision, which the Worker
   // reserves for admins; elsewhere any signed-in editor may freeze or bin. News

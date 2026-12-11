@@ -708,50 +708,9 @@
 <section class="card">
 <h2 id="sec-1635p79">ארכיון איגרות</h2>
 <blockquote><svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg> האיגרת מתפרסמת מספר פעמים בשנה ונשלחת לכל מנויי הרשימה.</blockquote>
-<ol class="arch">
-<li class="arch-item">
-<p class="arch-date"><time datetime="2020-03-15">15.3.2020</time></p>
-<div class="arch-body">
-<h3 class="arch-title"><a href="./nl-p2588.html">אגרת לצוותי הניהול</a></h3>
-<p class="arch-ex">15.3.20 שלום לצוותי הניהול, התקופה הנוכחית מאתגרת את כולנו ואנו חווים במרחב המשותף התייחסויות, שאלות וחוסר ודאות גם במעגל צוותי…</p>
-</div>
-</li>
-<li class="arch-item">
-<p class="arch-date"><time datetime="2019-05-18">18.5.2019</time></p>
-<div class="arch-body">
-<h3 class="arch-title"><a href="./nl-p2488.html">מלב אל לב – עדכון הפורום הארצי לקהילת ולדורף, מאי 2019</a></h3>
-<p class="arch-ex">אנו שואפים לשאת את קהילת חינוך ולדורף בישראל, לפתח ולקדם את חינוך ולדורף בישראל ולהיות מעורבים במערכת החינוך, בממשקים עם קהילות…</p>
-</div>
-</li>
-<li class="arch-item">
-<p class="arch-date"><time datetime="2017-08-08">8.8.2017</time></p>
-<div class="arch-body">
-<h3 class="arch-title">אגרת: ליווי יוזמות ובתי ספר תשע"ז 2016 -2017</h3>
-<p class="arch-ex">האיגרת הזו מוגנת בסיסמה באתר הישן, ולכן אין לה עמוד באתר.</p>
-</div>
-</li>
-<li class="arch-item">
-<p class="arch-date"><time datetime="2017-01-16">16.1.2017</time></p>
-<div class="arch-body">
-<h3 class="arch-title"><a href="./nl-p2111.html">אגרת לקהילת ולדורף – בעקבות ההסכם עם משרד החינוך</a></h3>
-<p class="arch-ex">כתב: גלעד גולדשמידט, יו"ר הפורום הארצי לחינוך ולדורף 16.01.2017 לקהילת ולדורף שלום רב, שבוע שעבר אישרה מנכ"לית משרד החינוך, גברת…</p>
-</div>
-</li>
-<li class="arch-item">
-<p class="arch-date"><time datetime="2015-12-30">30.12.2015</time></p>
-<div class="arch-body">
-<h3 class="arch-title"><a href="./nl-p1902.html">מפגש פורום משותף לגנים, בתי ספר ועמותות חינוך ולדורף</a></h3>
-<p class="arch-ex">מפגש פורום משותף לגנים/ בתי ספר / עמותות חינוך ולדורף יתקיים ביום שישי 29.1.16 בבית ספר אורים בשעה 13:00: על סדר היום: סקירה קצרה…</p>
-</div>
-</li>
-<li class="arch-item">
-<p class="arch-date"><time datetime="2015-08-12">12.8.2015</time></p>
-<div class="arch-body">
-<h3 class="arch-title"><a href="./nl-p1798.html">שודרג אתר חינוך ולדורף בישראל</a></h3>
-<p class="arch-ex">מורים יקרים, אנו שמחים לבשר על השקתו של אתר "חינוך ולדורף בישראל" המחודש בכתובת (הזמנית): http://teach.waldorf.co.il האתר מהווה…</p>
-</div>
-</li>
-</ol>
+<!-- The issues, newest first, from the content API (newsletters): written in
+     the admin or mailed to the newsletter address. WDyn.renderNewsletters. -->
+<div id="dyn-newsletters"></div>
 </section>
 <section class="card card-form">
 <h2 id="sec-tys3o7">הצטרפות לרשימת התפוצה</h2>
@@ -770,6 +729,12 @@
 <footer class="site-footer">גירסה פנימית — הפורום הארצי לחינוך ולדורף<span class="footer-sep" aria-hidden="true"> · </span><a class="footer-a11y" href="./accessibility-statement.html">הצהרת נגישות</a><span class="footer-sep" aria-hidden="true"> · </span><a class="footer-privacy" href="./privacy.html">מדיניות פרטיות</a></footer>
 <script src="./tabs.js" defer></script>
 <script src="./newsletter.js" defer></script>
+<script src="./store.js"></script>
+<script src="./dynamic.js"></script>
+<script>
+WDyn.injectCSS();
+WDyn.renderNewsletters(document.getElementById('dyn-newsletters'));
+</script>
 <script src="./breadcrumb.js" defer></script>
 <script src="./scroll-top.js" defer></script>
 <script src="./art-hero-slideshow.js" defer></script>

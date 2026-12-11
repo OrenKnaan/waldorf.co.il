@@ -224,6 +224,9 @@
     /* ---- moderation ---- */
     adminConfig: function () { return req('/api/admin/config'); },
     // A short-lived pass to one hidden work's page on the site (#preview=<token>).
+    // One issue of the איגרת in full, with a mailed issue's HTML, which the
+    // content load leaves out (it is the heavy part).
+    newsletterPage: function (id) { return req('/api/content/newsletters/' + encodeURIComponent(id) + '/page'); },
     previewWork: function (id) { return req('/api/content/library/' + encodeURIComponent(id) + '/preview', { method: 'POST', body: '{}' }); },
     // Which submissions the signed-in user has opened, per moderated collection.
     reads: function () { return req('/api/reads'); },

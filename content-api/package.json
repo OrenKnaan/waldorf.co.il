@@ -1,0 +1,9 @@
+{
+  "name": "waldorf-content-api",
+  "private": true,
+  "description": "The content API Worker. Its one dependency parses mailed newsletters (email() in src/index.js); wrangler bundles it on deploy.",
+  "type": "module",
+  "dependencies": {
+    "postal-mime": "^2.7.6"
+  }
+}

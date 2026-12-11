@@ -93,3 +93,18 @@ REPLY_TO = "info@waldorf.co.il"
 # (POST /api/forms/contact and /api/forms/workgroup), with Reply-To set to the
 # visitor. The forum's Gmail, the same inbox info@ forwards to.
 FORMS_TO = "haforumwaldorf@gmail.com"
+
+# ---------------------------------------------------------------------------
+# The איגרת by mail (email() in src/index.js)
+#
+# Cloudflare Email Routing sends NEWSLETTER_INBOX to this Worker (Email ->
+# Email Routing -> Routing rules: the address, action "Send to a Worker",
+# waldorf-content-api). Each mail to it becomes an issue on the site.
+#
+# NEWSLETTER_SENDERS: the From addresses whose mail is published at once,
+# comma-separated. Mail from anyone else waits in the admin (ניוזלטר) as
+# "ממתין לאישור", and a copy goes on to FORMS_TO. To have every issue arrive
+# by itself, add the inbox to the mailing list in ActiveTrail and add the
+# address the campaigns are sent from here.
+NEWSLETTER_INBOX = "newsletter@waldorf.co.il"
+NEWSLETTER_SENDERS = "haforumwaldorf@gmail.com,info@waldorf.co.il"

@@ -14,7 +14,12 @@
  * Columns are snake_case in SQLite and camelCase over the wire, because the
  * renderers and the admin were written against the old JS object shape and
  * there is no reason to churn them for a storage detail.
+ *
+ * Mail: email() takes the newsletters mailed to NEWSLETTER_INBOX (Cloudflare
+ * Email Routing sends that address here) and files each as an issue of the
+ * איגרת. See "mailed newsletters" below.
  */
+import PostalMime from 'postal-mime';
 
 
 /* ---------------- passwords & sessions ---------------- */
@@ -437,6 +442,13 @@ const COLLECTIONS = {
                         address: 'address', ages: 'ages', region: 'region', demo: 'demo' } },
   videos:   { table: 'videos',     order: 'position ASC',      statuses: ['published', 'frozen', 'deleted'], publicStatus: ['published'],
               fields: { title: 'title', youtubeId: 'youtube_id', description: 'description', status: 'status', demo: 'demo' } },
+  // The איגרת (migration 0020). body_html, a mailed issue's HTML, is not a field,
+  // like library.page_html: one issue's is read at a time, from
+  // /api/content/newsletters/:id/page. `sender` is the address it was mailed
+  // from, which the admin sees and a visitor does not.
+  newsletters: { table: 'newsletters', order: 'date DESC, created_at DESC', statuses: ['published', 'pending', 'frozen', 'deleted'], publicStatus: ['published'],
+              private: ['sender'],
+              fields: { title: 'title', date: 'date', summary: 'summary', text: 'text', file: 'file', source: 'source', sender: 'sender', status: 'status', demo: 'demo' } },
   podcast:  { table: 'podcast',    order: 'num DESC',          statuses: ['published', 'frozen', 'deleted'], publicStatus: ['published'],
               // spotifyId holds a bare episode id, like videos.youtubeId. `url` stays
               // exposed so the three legacy columns remain readable, but the admin no
@@ -738,7 +750,132 @@ async function purgeBin(env) {
   return purged;
 }
 
+/* ---------------- mailed newsletters ---------------- */
+// Cloudflare Email Routing delivers mail for NEWSLETTER_INBOX
+// (newsletter@waldorf.co.il) to email() below, free and with no server to run.
+// Each message becomes one issue of the איגרת:
+//
+//   title    the subject, without Fwd:/הועבר: and the like
+//   date     the day it was sent, in Israel
+//   html     the message's HTML (or its text, as paragraphs), cleaned: no
+//            scripts, frames, forms, event handlers or javascript: links, no
+//            1x1 tracking images, and no unsubscribe links. The last matters:
+//            the inbox is itself a subscriber, so the link in its copy would
+//            take the inbox off the list for whoever clicks it on the site.
+//   images   inline (cid:) images go to R2 and the HTML points at them
+//   file     the first PDF attached, likewise
+//
+// A mail from one of NEWSLETTER_SENDERS whose authentication did not fail is
+// published at once. Anything else is kept as 'pending' for the admin to look
+// at, and a copy goes on to FORMS_TO (the forum's inbox), so a mail that was
+// not a newsletter, like a list's subscription confirmation, still reaches a
+// person. The site shows an issue's HTML inside a sandboxed frame that may not
+// run scripts, so a cleaning step that missed something still runs nothing.
+const MAILED_ISSUE_MAX = 25 * MB;
+const senderList = (env) => String(env.NEWSLETTER_SENDERS || '').split(',').map((a) => a.trim().toLowerCase()).filter(Boolean);
+const IMAGE_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' };
+
+const cleanSubject = (s) => String(s || '').replace(/^\s*((fwd?|fw|re|הועבר|השב|תשובה)\s*:\s*)+/i, '').trim();
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const textToHtml = (t) => String(t || '').trim().split(/\n\s*\n/).map((p) => `<p>${escHtml(p).replace(/\n/g, '<br>')}</p>`).join('\n');
+// The words an unsubscribe link is written in, in the two languages it comes in.
+const UNSUBSCRIBE = /unsubscribe|opt-?out|הסר|להסרה|הסרה|ביטול\s*(ה)?מנוי|לבטל\s*את\s*המנוי/i;
+
+/** Cleans a mailed newsletter's HTML for the site. `cid` maps an inline image's
+ *  Content-ID to its new address. */
+async function cleanNewsletterHtml(html, cid) {
+  // Unsubscribe links go first, by their words or their address. A regex is
+  // enough here: <a> does not nest.
+  html = html.replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, (a) => (UNSUBSCRIBE.test(a.replace(/<[^>]+>/g, ' ')) ? '' : a));
+  const drop = { element(el) { el.remove(); } };
+  const rewriter = new HTMLRewriter()
+    .on('script, iframe, frame, frameset, object, embed, applet, form, input, button, select, textarea, base, link, meta', drop)
+    // Gmail's "---------- Forwarded message ----------" block, when the issue was forwarded.
+    .on('.gmail_attr', drop)
+    .on('*', {
+      element(el) {
+        for (const [name, value] of [...el.attributes]) {
+          if (/^on/i.test(name) || /^\s*(javascript|vbscript|data:text)/i.test(value)) el.removeAttribute(name);
+        }
+      },
+    })
+    .on('img', {
+      element(el) {
+        const src = el.getAttribute('src') || '';
+        if (el.getAttribute('width') === '1' || el.getAttribute('height') === '1') return el.remove();
+        if (/^cid:/i.test(src)) {
+          const to = cid[src.slice(4).replace(/^<|>$/g, '').toLowerCase()];
+          if (to) el.setAttribute('src', to); else el.remove();
+        }
+      },
+    })
+    .on('a', { element(el) { el.setAttribute('target', '_blank'); el.setAttribute('rel', 'noopener'); } });
+  return rewriter.transform(new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } })).text();
+}
+
+/** Keeps one attachment in R2, under files/newsletters/<id>/. */
+async function keepAttachment(env, id, n, att, ext, mime) {
+  const key = `files/newsletters/${id}/${n}.${ext}`;
+  await env.FILES.put(key, att.content, {
+    httpMetadata: { contentType: mime, contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(att.filename || `${n}.${ext}`)}` },
+    customMetadata: { uploadedBy: 'newsletter mail', originalName: att.filename || '' },
+  });
+  return `${env.FILES_BASE}/${key}`;
+}
+
+/** Was the mail's own authentication a failure? Cloudflare records what it
+ *  found in Authentication-Results; a header we cannot read counts as no. */
+function authFailed(headers) {
+  const res = [headers.get('authentication-results'), headers.get('arc-authentication-results')].filter(Boolean).join(' ').toLowerCase();
+  return /\b(dmarc|spf|dkim)=(fail|softfail)\b/.test(res) && !/\bdmarc=pass\b/.test(res);
+}
+
+async function receiveNewsletter(message, env) {
+  if (message.rawSize > MAILED_ISSUE_MAX) { message.setReject('Message too large'); return; }
+  const mail = await PostalMime.parse(message.raw);
+  const from = String((mail.from && mail.from.address) || message.from || '').toLowerCase();
+  const id = newId();
+  const msgId = mail.messageId || null;
+  if (msgId && await env.DB.prepare('SELECT 1 FROM newsletters WHERE message_id = ?').bind(msgId).first()) return;
+
+  // Attachments: inline images by Content-ID, and the first PDF.
+  const cid = {};
+  let file = null, n = 0;
+  for (const att of mail.attachments || []) {
+    const mime = String(att.mimeType || '').toLowerCase();
+    const size = att.content ? att.content.byteLength : 0;
+    if (IMAGE_EXT[mime] && att.contentId && size <= 5 * MB) {
+      cid[att.contentId.replace(/^<|>$/g, '').toLowerCase()] = await keepAttachment(env, id, ++n, att, IMAGE_EXT[mime], mime);
+    } else if (mime === 'application/pdf' && !file && size <= 20 * MB) {
+      file = await keepAttachment(env, id, ++n, att, 'pdf', mime);
+    }
+  }
+  const raw = mail.html || (mail.text ? textToHtml(mail.text) : '');
+  const html = raw ? await cleanNewsletterHtml(raw, cid) : '';
+  const trusted = senderList(env).includes(from) && !authFailed(message.headers);
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(mail.date ? new Date(mail.date) : new Date());
+
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO newsletters (id,title,date,file,body_html,source,sender,message_id,status,created_at,updated_at)
+     VALUES (?,?,?,?,?,'email',?,?,?,strftime('%s','now'),strftime('%s','now'))`,
+  ).bind(id, cleanSubject(mail.subject) || 'איגרת', date, file, html, from, msgId, trusted ? 'published' : 'pending').run();
+  console.log(`newsletter: "${mail.subject}" from ${from} filed as ${trusted ? 'published' : 'pending'} (${id})`);
+  if (!trusted && env.FORMS_TO) {
+    // Only to an address Email Routing has verified; a refusal is logged, not fatal.
+    await message.forward(env.FORMS_TO).catch((e) => console.error('newsletter: forward failed', String(e)));
+  }
+}
+
 export default {
+  async email(message, env) {
+    const to = String(message.to || '').toLowerCase();
+    if (!env.NEWSLETTER_INBOX || to !== env.NEWSLETTER_INBOX.toLowerCase()) {
+      message.setReject('Unknown address');
+      return;
+    }
+    await receiveNewsletter(message, env);
+  },
+
   async fetch(request, env) {
     const origin = request.headers.get('Origin');
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
@@ -1304,7 +1441,8 @@ export default {
     // what the Worker actually does.
     if (parts[0] === 'api' && parts[1] === 'admin' && parts[2] === 'config' && request.method === 'GET') {
       if (!admin) return json({ error: 'unauthorized' }, 401, origin);
-      return json({ rejectDefault: REJECT_DEFAULT, mailConfigured: Boolean(env.RESEND_API_KEY && env.MAIL_FROM), binDays: BIN_DAYS }, 200, origin);
+      return json({ rejectDefault: REJECT_DEFAULT, mailConfigured: Boolean(env.RESEND_API_KEY && env.MAIL_FROM), binDays: BIN_DAYS,
+        newsletterInbox: env.NEWSLETTER_INBOX || '', newsletterSenders: senderList(env) }, 200, origin);
     }
 
     // ---- GET /api/library-text ----
@@ -1343,6 +1481,16 @@ export default {
       if (row && !allowed) allowed = await previewAllowed(env, request.headers.get('x-preview-token'), 'library', id);
       if (!row || !allowed || !row.page_html) return json({ error: 'not_found' }, 404, origin);
       return json({ id: row.id, title: row.title, status: row.status, html: row.page_html }, 200, origin);
+    }
+
+    // ---- GET /api/content/newsletters/:id/page ----
+    // One issue in full: what the list carries plus the mailed HTML. A visitor
+    // gets it only while the issue is published; the admin, to read a pending
+    // one before approving it, whatever the status.
+    if (request.method === 'GET' && name === 'newsletters' && id && parts[4] === 'page') {
+      const row = await env.DB.prepare('SELECT * FROM newsletters WHERE id = ?').bind(id).first();
+      if (!row || !(row.status === 'published' || admin)) return json({ error: 'not_found' }, 404, origin);
+      return json({ ...toApi(row, spec, admin), html: row.body_html || '' }, 200, origin);
     }
 
     // ---- POST /api/content/library/:id/preview ----

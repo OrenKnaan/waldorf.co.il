@@ -14,7 +14,7 @@
     var libTotal = WStore.get('library').concat(WStore.get('teaching'), WStore.get('forms')).filter(live).length;
     // The community board is hidden for now (mod.js), so its queue is not counted.
     var waiting = function (col) { return WStore.get(col).filter(function (i) { return i.status === 'pending' && !A.expired(i); }).length; };
-    var newsPending = waiting('news'), jobsPending = waiting('jobs');
+    var newsPending = waiting('news'), jobsPending = waiting('jobs'), nlPending = waiting('newsletters');
     var pending = newsPending + jobsPending;
 
     A.setText('#kpiEvents', String(upcoming.length));
@@ -28,7 +28,7 @@
     A.setText('.nav-link[data-view="events"] .count', String(events.length));
     A.setText('.nav-link[data-view="lib"] .count', String(libTotal));
     A.setText('.nav-link[data-view="inst"] .count', String(WStore.get('institutions').filter(live).length));
-    [['#newsCount', newsPending], ['#modCount', jobsPending]].forEach(function (c) {
+    [['#newsCount', newsPending], ['#modCount', jobsPending], ['#nlCount', nlPending]].forEach(function (c) {
       var n = A.$(c[0]);
       if (n) { n.textContent = String(c[1]); n.style.background = c[1] ? 'var(--warn)' : ''; }
     });
@@ -47,7 +47,7 @@
 
   // Derived from the store's own timestamps, not a list written in advance.
   var LABEL = { events: 'אירוע', news: 'הודעה', board: 'מודעה', jobs: 'משרה', library: 'פריט בספרייה', teaching: 'חומר הוראה',
-                forms: 'טופס', mapPoints: 'מוסד במפה', institutions: 'מוסד', videos: 'סרטון', podcast: 'פרק פודקאסט' };
+                forms: 'טופס', mapPoints: 'מוסד במפה', institutions: 'מוסד', videos: 'סרטון', podcast: 'פרק פודקאסט', newsletters: 'איגרת' };
   function ago(ts) {
     var s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
     if (s < 90) return 'ממש עכשיו';
@@ -87,7 +87,8 @@
     { col: 'forms', view: 'lib', label: 'טופס', field: 'title' },
     { col: 'videos', view: 'media', label: 'סרטון', field: 'title' },
     { col: 'podcast', view: 'media', label: 'פודקאסט', field: 'title' },
-    { col: 'jobs', view: 'mod', label: 'משרה', field: 'role' }
+    { col: 'jobs', view: 'mod', label: 'משרה', field: 'role' },
+    { col: 'newsletters', view: 'nl', label: 'איגרת', field: 'title' }
   ];
   // Hebrew final letters and quote marks differ between how people type and how
   // text is stored, so both sides are folded the same way before comparing.

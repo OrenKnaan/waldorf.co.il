@@ -79,6 +79,11 @@
     // .btn-primary in the page stylesheet already does the same.
     '.dyn-btn:hover{background:var(--brown-dark);color:#fff}',
     '.dyn-btn.ghost{background:transparent;color:var(--brown);border:1.5px solid var(--tan)}',
+    // The איגרת: an issue's text, and a mailed issue in its own sandboxed frame.
+    '.dyn-issue-text{white-space:pre-line;line-height:1.75}',
+    '.dyn-issue-frame{display:block;width:100%;min-height:320px;border:0;border-radius:var(--radius-lg);background:#fff}',
+    '.dyn-issue-actions{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}',
+    '.dyn-issue-img{display:block;max-width:100%;height:auto;border-radius:var(--radius-lg);margin:0 0 18px}',
     '.dyn-btn.ghost:hover{background:var(--beige);color:var(--brown-dark)}',
     'details.dyn-form{background:var(--beige);border-radius:var(--radius-lg);padding:0;margin:0 0 18px;overflow:hidden}',
     'details.dyn-form>summary{cursor:pointer;list-style:none;padding:13px 20px;font-weight:600;color:var(--brown-dark);display:flex;align-items:center;gap:8px}',
@@ -209,6 +214,72 @@
         el('div', { class: 'dyn-meta' }, [chip(fmtDate(n.date)), chip(n.section, 'cat'), demoChip(n)])
       ]));
     });
+  }
+
+  /* ---------- איגרת תקופתית ---------- */
+  var ISSUE_PAGE = './newsletter-issue.html?id=';
+  function renderNewsletters(mount) {
+    var items = WStore.get('newsletters').slice().sort(function (a, b) { return (a.date || '') > (b.date || '') ? -1 : 1; });
+    mount.textContent = '';
+    if (!items.length) { mount.appendChild(emptyBox('עדיין לא פורסמו איגרות.')); return; }
+    items.forEach(function (n) {
+      mount.appendChild(el('div', { class: 'dyn-item' }, [
+        el('h3', {}, [el('a', { href: ISSUE_PAGE + encodeURIComponent(n.id), text: n.title })]),
+        n.summary ? el('p', { text: n.summary }) : null,
+        el('a', { class: 'dyn-btn ghost', href: ISSUE_PAGE + encodeURIComponent(n.id), text: 'לקריאת האיגרת' }),
+        el('div', { class: 'dyn-meta' }, [n.date ? chip(fmtDate(n.date)) : null, demoChip(n)])
+      ]));
+    });
+  }
+
+  /* A mailed issue's HTML is shown in a frame that may run no script (sandbox
+     without allow-scripts), on top of the Worker's own cleaning, so whatever a
+     mail carries cannot act on the site; and its own styles, written for a mail
+     reader, stay inside it. allow-same-origin only lets this page measure the
+     frame's height; links open in a new tab. The observers that keep the height
+     in step are kept here, or the browser may collect them. */
+  var frameSizers = [];
+  function issueFrame(html) {
+    var f = el('iframe', { class: 'dyn-issue-frame', title: 'תוכן האיגרת', sandbox: 'allow-same-origin allow-popups allow-popups-to-escape-sandbox' });
+    f.srcdoc = '<!doctype html><html><head><meta charset="utf-8"><base target="_blank">' +
+      // A mail is laid out for a 600px reading pane; nothing in it may be wider than the frame.
+      '<style>body{margin:0;padding:12px;font-family:Arial,sans-serif;overflow-wrap:anywhere}body *{max-width:100%!important;box-sizing:border-box}img{height:auto}</style>' +
+      '</head><body>' + html + '</body></html>';
+    f.addEventListener('load', function () {
+      var doc = f.contentDocument;
+      if (!doc) return;
+      // Hebrew mail sometimes forgets to say so; an issue without a direction reads right to left.
+      if (!doc.documentElement.getAttribute('dir') && !doc.body.getAttribute('dir')) doc.body.setAttribute('dir', 'rtl');
+      var fit = function () { f.style.height = (doc.documentElement.scrollHeight + 4) + 'px'; };
+      fit();
+      if (window.ResizeObserver) { var ro = new ResizeObserver(fit); ro.observe(doc.body); frameSizers.push(ro); }
+    });
+    return f;
+  }
+
+  /* One issue, on newsletter-issue.html?id=<id>: its file (a PDF to open, or an
+     image shown), and its text or mailed content. The page's title and last
+     breadcrumb take the issue's title. */
+  function renderNewsletterIssue(mount) {
+    var id = new URLSearchParams(location.search).get('id');
+    mount.textContent = '';
+    var missing = function () { mount.textContent = ''; mount.appendChild(emptyBox('האיגרת לא נמצאה. ייתכן שהוסרה מהאתר.')); };
+    if (!id) return missing();
+    return WStore.newsletterPage(id).then(function (n) {
+      document.title = n.title + ' · איגרת תקופתית';
+      var h1 = document.querySelector('.hero-title'); if (h1) h1.textContent = n.title;
+      var last = document.querySelector('.crumb.current'); if (last) last.textContent = n.title;
+      if (n.date) mount.appendChild(el('p', { class: 'dyn-meta', style: 'justify-content:flex-start' }, [chip(fmtDate(n.date))]));
+      if (n.summary) mount.appendChild(el('p', { text: n.summary }));
+      if (n.file) {
+        if (/\.(jpe?g|png|webp|gif)(\?|$)/i.test(n.file)) mount.appendChild(el('img', { class: 'dyn-issue-img', src: n.file, alt: n.title }));
+        else mount.appendChild(el('div', { class: 'dyn-issue-actions' }, [
+          el('a', { class: 'dyn-btn', href: n.file, target: '_blank', rel: 'noopener', text: 'פתיחת האיגרת (PDF)' })
+        ]));
+      }
+      if (n.text) mount.appendChild(el('div', { class: 'dyn-issue-text', text: n.text }));
+      if (n.html) mount.appendChild(issueFrame(n.html));
+    }, missing);
   }
 
   /* ---------- לוחות (קהילתי + משרות): סינון, רשימה, טופס הגשה ---------- */
@@ -712,6 +783,9 @@
     loaded: loaded,
     renderEvents: deferred(renderEvents),
     renderNews: deferred(renderNews),
+    renderNewsletters: deferred(renderNewsletters),
+    renderNewsletterIssue: deferred(renderNewsletterIssue),
+    issueFrame: issueFrame,
     boardWidget: deferred(boardWidget),
     // Not deferred(): on a failed load that empties the mount for a message, and
     // here the mount is a table whose own rows are the better fallback.
