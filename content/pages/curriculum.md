@@ -30,7 +30,7 @@ order: 11
 | :book: [ציור טופסי ורישום](./curriculum-form-drawing.html) | Form Drawing |
 | :book: [ציור בצבעי מים](./curriculum-painting.html) | ציור |
 | :music: [מוזיקה](./curriculum-music.html) | זמרה ונגינה |
-| :book: [אאוריתמיה](./curriculum-eurythmy.html) | תנועה אמנותית |
+| :book: [אוריתמיה](./curriculum-eurythmy.html) | תנועה אמנותית |
 | :book: [עבודת יד ומלאכה](./curriculum-handwork.html) | סריגה ותפירה |
 | :book: [נגרות ועבודות עץ](./curriculum-woodwork.html) | נגרות |
 | :book: [תיאטרון והצגות כיתה](./curriculum-drama.html) | דרמה |
