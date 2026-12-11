@@ -164,7 +164,11 @@ const redirects = execFileSync('node', [join(root, 'migration', 'build-redirects
   .join('\n');
 writeFileSync(join(dist, '_redirects'), redirects
   + '\n# The community board is hidden for now; 302 so it can come back.\n/community-board.html /news.html 302\n'
-  + '\n# The admin has its own Worker.\n/admin https://admin.waldorf.co.il/admin/ 302\n/admin/* https://admin.waldorf.co.il/admin/:splat 302\n');
+  + '\n# The admin has its own Worker.\n/admin https://admin.waldorf.co.il/admin/ 302\n/admin/* https://admin.waldorf.co.il/admin/:splat 302\n'
+  // This site's own pages for the five issues copied from the old site, live
+  // 2026-11-06 to 2026-12-11; the archive lists the issues the forum adds now.
+  + '\n# The old issues of the איגרת, removed 2026-12-11.\n'
+  + ['1798', '1902', '2111', '2488', '2588'].map((p) => `/nl-p${p}.html /forum-newsletter.html 301\n/nl-p${p} /forum-newsletter.html 301\n`).join(''));
 
 // Every uploaded file (/files/…) the built pages and scripts link to. content-api's
 // quarterly cleanup (cleanFiles) reads this list before it trashes anything, so
